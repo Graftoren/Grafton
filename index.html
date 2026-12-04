@@ -194,7 +194,7 @@ loader.setMeshoptDecoder(MeshoptDecoder);
 let colliderMesh = null;
 let ready = false;
 
-loader.load('grafton.glb', (gltf) => {
+loader.load('grafton-web.glb', (gltf) => {
   msgEl.textContent = 'building world\u2026';
   scene.add(gltf.scene);
   gltf.scene.traverse(o => { if (o.isMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });

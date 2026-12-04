@@ -3,7 +3,7 @@ from PyInstaller.utils.hooks import collect_all
 
 datas = [
     ('index.html', 'app'),
-    ('grafton.glb', 'app'),
+    ('grafton-web.glb', 'app'),
     ('Play Grafton.bat', 'app'),
     ('README.md', 'app'),
     ('vendor', 'app/vendor'),

@@ -1,3 +1,4 @@
 *.apk filter=lfs diff=lfs merge=lfs -text
 *.exe filter=lfs diff=lfs merge=lfs -text
 *.glb filter=lfs diff=lfs merge=lfs -text
+grafton-web.glb -filter -diff -merge -text
