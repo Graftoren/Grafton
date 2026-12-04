@@ -1,0 +1,8 @@
+{
+  "appId": "com.grafton.farmhouse",
+  "appName": "Grafton Farmhouse",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#04060b"
+  }
+}

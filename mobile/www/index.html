@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grafton Farmhouse</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#04060b;
+    font-family: Georgia, 'Times New Roman', serif; color:#cfd3dc;
+    touch-action:none; overscroll-behavior:none; user-select:none; -webkit-user-select:none; }
+  #app { position:fixed; inset:0; }
+  canvas { display:block; touch-action:none; }
+  #crosshair { position:fixed; left:50%; top:50%; width:4px; height:4px; margin:-2px;
+    border-radius:50%; background:rgba(255,255,255,.65); pointer-events:none;
+    box-shadow:0 0 4px rgba(0,0,0,.8); }
+  #overlay { position:fixed; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; background:radial-gradient(ellipse at center, rgba(4,6,11,.55), rgba(2,3,6,.92));
+    cursor:pointer; z-index:10; text-align:center; padding:2rem;
+    transition:opacity .6s; }
+  #overlay.hidden { opacity:0; pointer-events:none; }
+  #overlay h1 { font-size:clamp(2rem,6vw,4rem); letter-spacing:.35em; font-weight:400;
+    color:#e8e2d4; margin:0 0 .4rem; text-transform:uppercase; text-shadow:0 0 30px rgba(255,240,200,.15); }
+  #overlay .sub { font-style:italic; color:#8b93a3; margin-bottom:2.2rem; }
+  #overlay .keys { font-size:.95rem; line-height:1.9; color:#aab1c0; }
+  #overlay .keys b { color:#e8e2d4; font-weight:600; }
+  #loading { margin-top:1.6rem; width:min(420px,80vw); }
+  #bar { height:3px; background:#2a3040; border-radius:2px; overflow:hidden; }
+  #bar div { height:100%; width:0%; background:#c8b98a; transition:width .2s; }
+  #loadmsg { font-size:.8rem; color:#6b7280; margin-top:.5rem; font-family:monospace; }
+  #hint { position:fixed; left:1rem; bottom:1rem; font-size:.75rem; color:#565d6d;
+    font-family:monospace; pointer-events:none; z-index:5; }
+  body.touch #hint { display:none; }
+
+  /* ---- touch controls (phones/tablets only) ---- */
+  #touchUI { position:fixed; inset:0; z-index:8; display:none; pointer-events:none; }
+  body.touch #touchUI { display:block; }
+  #stick { position:absolute; left:28px; bottom:28px; width:128px; height:128px;
+    border-radius:50%; background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.22); pointer-events:auto; touch-action:none; }
+  #stickKnob { position:absolute; left:50%; top:50%; width:56px; height:56px;
+    margin:-28px 0 0 -28px; border-radius:50%;
+    background:rgba(255,255,255,.28); border:1px solid rgba(255,255,255,.4); }
+  .tbtn { position:absolute; right:24px; width:62px; height:62px; border-radius:50%;
+    background:rgba(18,24,38,.6); border:1px solid rgba(255,255,255,.28);
+    color:#dfe4f0; font-family:monospace; font-size:10px; letter-spacing:.1em;
+    display:flex; align-items:center; justify-content:center; pointer-events:auto;
+    touch-action:none; }
+  .tbtn.on { background:rgba(200,185,138,.4); border-color:#c8b98a; color:#f0e6cc; }
+  #btnLight { bottom:24px; } #btnJump { bottom:102px; } #btnRun { bottom:180px; }
+  #btnDay { bottom:258px; }
+  #vignette { position:fixed; inset:0; pointer-events:none; z-index:4;
+    background:radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,.45) 100%); }
+  #grain { position:fixed; inset:-120px; pointer-events:none; z-index:4; opacity:.05;
+    background-image:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="240" height="240" filter="url(%23n)"/></svg>');
+    animation:grainShift .5s steps(5) infinite; }
+  @keyframes grainShift {
+    0%{transform:translate(0,0)} 20%{transform:translate(-30px,18px)}
+    40%{transform:translate(24px,-26px)} 60%{transform:translate(-16px,-20px)}
+    80%{transform:translate(20px,24px)} 100%{transform:translate(0,0)} }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "./vendor/three.module.js",
+    "three-mesh-bvh": "./vendor/three-mesh-bvh.module.js"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="crosshair"></div>
+<div id="hint">Grafton Farmhouse &middot; extracted from the game you met in</div>
+<div id="overlay">
+  <h1>Grafton</h1>
+  <div class="sub">the farmhouse, where it began</div>
+  <div id="loading"><div id="bar"><div></div></div><div id="loadmsg">loading&hellip;</div></div>
+  <div class="keys" id="keys" style="display:none">
+    <b>Click</b> to walk &nbsp;&middot;&nbsp; <b>WASD</b> move &nbsp;&middot;&nbsp;
+    <b>Shift</b> run &nbsp;&middot;&nbsp; <b>Space</b> jump &nbsp;&middot;&nbsp;
+    <b>F</b> flashlight &nbsp;&middot;&nbsp; <b>L</b> day/night &nbsp;&middot;&nbsp;
+    <b>Esc</b> release mouse
+  </div>
+</div>
+<div id="touchUI">
+  <div id="stick"><div id="stickKnob"></div></div>
+  <button class="tbtn" id="btnRun">RUN</button>
+  <button class="tbtn" id="btnJump">JUMP</button>
+  <button class="tbtn" id="btnLight">LIGHT</button>
+  <button class="tbtn" id="btnDay">NIGHT</button>
+</div>
+<div id="vignette"></div>
+<div id="grain"></div>
+<script>
+window.addEventListener('error', e => {
+  const m = document.getElementById('loadmsg');
+  if (m) m.textContent = 'error: ' + (e.message || e.type);
+});
+window.addEventListener('unhandledrejection', e => {
+  const m = document.getElementById('loadmsg');
+  if (m) m.textContent = 'error: ' + (e.reason && e.reason.message || e.reason);
+});
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
+import { PointerLockControls } from './vendor/controls/PointerLockControls.js';
+import { MeshoptDecoder } from './vendor/libs/meshopt_decoder.module.js';
+import { MeshBVH, acceleratedRaycast } from './vendor/three-mesh-bvh.module.js';
+import * as BufferGeometryUtils from './vendor/utils/BufferGeometryUtils.js';
+
+const app = document.getElementById('app');
+const overlay = document.getElementById('overlay');
+const barEl = document.querySelector('#bar div');
+const msgEl = document.getElementById('loadmsg');
+const keysEl = document.getElementById('keys');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 2.7;
+renderer.shadowMap.enabled = false; // disable shadows for performance
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fa9c4);
+scene.fog = new THREE.FogExp2(0x9db2c9, 0.003);
+
+const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, 0.05, 900);
+camera.rotation.order = 'YXZ';
+
+// ---- lighting rig: day/night presets (L key or DAY button toggles) ----
+const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
+const amb = new THREE.AmbientLight(0xffffff, 1);
+const sun = new THREE.DirectionalLight(0xffffff, 1);
+sun.position.set(50, 110, 20);
+scene.add(hemi, amb, sun);
+
+const LOOK = {
+  day: {
+    exposure: 2.0, bg: 0x8fa9c4, fog: 0x9db2c9, fogD: 0.003,
+    hemiSky: 0xd6e4f5, hemiGnd: 0x9a8a68, hemiI: 1.9,
+    ambC: 0xc4d2e8, ambI: 0.9,
+    sunC: 0xffe8c0, sunI: 2.4, sunPos: [50, 110, 20],
+  },
+  night: {
+    exposure: 2.7, bg: 0x0a0f1c, fog: 0x0e1526, fogD: 0.006,
+    hemiSky: 0x5a6c96, hemiGnd: 0x2a2118, hemiI: 2.4,
+    ambC: 0x4a5a80, ambI: 1.7,
+    sunC: 0xa8bce8, sunI: 2.0, sunPos: [-60, 90, -40],
+  },
+};
+let lookMode = 'day';
+function applyLook(mode) {
+  const p = LOOK[mode]; lookMode = mode;
+  renderer.toneMappingExposure = p.exposure;
+  scene.background.setHex(p.bg);
+  scene.fog.color.setHex(p.fog); scene.fog.density = p.fogD;
+  hemi.color.setHex(p.hemiSky); hemi.groundColor.setHex(p.hemiGnd); hemi.intensity = p.hemiI;
+  amb.color.setHex(p.ambC); amb.intensity = p.ambI;
+  sun.color.setHex(p.sunC); sun.intensity = p.sunI;
+  sun.position.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]);
+  const b = document.getElementById('btnDay');
+  if (b) b.textContent = lookMode === 'day' ? 'NIGHT' : 'DAY';
+}
+function toggleLook() { applyLook(lookMode === 'day' ? 'night' : 'day'); }
+
+let flashOn = false;
+const FLASH_BASE = 80;
+const flashlight = new THREE.SpotLight(0xffe6bf, 0, 45, 0.48, 0.55, 1.6);
+flashlight.position.set(0.12, -0.12, 0.05);
+camera.add(flashlight);
+camera.add(flashlight.target);
+flashlight.target.position.set(0, 0, -8);
+scene.add(camera);
+
+// fake volumetric beam so the flashlight reads at night
+const BEAM_LEN = 14;
+const beamGeo = new THREE.ConeGeometry(Math.tan(0.5) * BEAM_LEN, BEAM_LEN, 20, 1, true);
+beamGeo.rotateX(Math.PI / 2);
+beamGeo.translate(0, 0, -BEAM_LEN / 2);
+const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({
+  color: 0xffe2b8, transparent: true, opacity: 0.05,
+  blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+}));
+beam.position.copy(flashlight.position);
+camera.add(beam);
+beam.visible = false;
+
+applyLook('day');
+
+// ---- load model ----
+const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
+let colliderMesh = null;
+let ready = false;
+
+loader.load('grafton.glb', (gltf) => {
+  msgEl.textContent = 'building world\u2026';
+  scene.add(gltf.scene);
+  gltf.scene.traverse(o => { if (o.isMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
+
+  // ---- collision: only large architectural meshes (skip small props) ----
+  // Skipping meshes with <50 triangles removes most furniture/decor while
+  // keeping walls, floors, stairs, and major structures for collision.
+  const geos = [];
+  gltf.scene.traverse(o => {
+    if (!o.isMesh) return;
+    // skip tiny meshes - they're props we can walk through anyway
+    const triCount = o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3;
+    if (triCount < 50) return; // skip meshes with <50 triangles
+
+    o.updateWorldMatrix(true, false);
+    const src = o.geometry.getAttribute('position');
+    // dequantize: read normalized values into a plain float32 attribute
+    const f32 = new Float32Array(src.count * 3);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < src.count; i++) {
+      v.fromBufferAttribute(src, i);
+      f32[i*3] = v.x; f32[i*3+1] = v.y; f32[i*3+2] = v.z;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(f32, 3));
+    const idx = o.geometry.getIndex();
+    if (idx) g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx.array), 1));
+    g.applyMatrix4(o.matrixWorld);
+    geos.push(g);
+  });
+  const merged = BufferGeometryUtils.mergeGeometries(geos, false);
+  geos.forEach(g => g.dispose());
+  colliderMesh = new THREE.Mesh(merged);
+  colliderMesh.geometry.boundsTree = new MeshBVH(merged, { maxLeafTris: 8 });
+  colliderMesh.raycast = acceleratedRaycast;
+  colliderMesh.visible = false;
+  colliderMesh.matrixAutoUpdate = false;
+  scene.add(colliderMesh);
+  msgEl.textContent = 'ready';
+  ready = true;
+}, (ev) => {
+  if (ev.total) { barEl.style.width = (ev.loaded/ev.total*100)+'%'; msgEl.textContent = 'loading map \u2026 ' + (ev.loaded/1048576|0) + ' / ' + (ev.total/1048576|0) + ' MB'; }
+}, (err) => { msgEl.textContent = 'failed to load: ' + err; console.error(err); });
+
+// ---- player ----
+const EYE = 1.65, RADIUS = 0.35;
+const pos = new THREE.Vector3(0.9, 2, 7);   // feet position; y fixed by ground raycast
+let vy = 0, grounded = false, bobT = 0;
+
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyF') flashOn = !flashOn;
+  if (e.code === 'KeyL') toggleLook();
+  if (e.code === 'Space') e.preventDefault();
+});
+addEventListener('keyup', e => keys[e.code] = false);
+
+const controls = new PointerLockControls(camera, renderer.domElement);
+
+// ---------- touch controls (phones/tablets) ----------
+// Active only on genuine touch devices: inside the Capacitor Android app,
+// or a device whose ONLY pointer is coarse (no mouse/trackpad). Touchscreen
+// laptops and regular PCs keep the mouse+keyboard path unchanged.
+const isCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const coarseOnly = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
+const isTouch = isCapacitor || coarseOnly;
+let touchMoveX = 0, touchMoveY = 0, touchSprint = false, touchJump = false;
+
+if (isTouch) {
+  document.body.classList.add('touch');
+  keysEl.innerHTML = '<b>Touch</b> to begin &nbsp;&middot;&nbsp; left stick = move &nbsp;&middot;&nbsp; drag = look &nbsp;&middot;&nbsp; buttons = run / jump / light / day';
+
+  // virtual joystick (bottom-left)
+  const stick = document.getElementById('stick');
+  const knob = document.getElementById('stickKnob');
+  const STICK_R = 44, DEAD = 0.12;
+  let stickId = null, stickCX = 0, stickCY = 0;
+  const setKnob = (dx, dy) => { knob.style.transform = `translate(${dx}px, ${dy}px)`; };
+  function moveStick(px, py) {
+    let dx = px - stickCX, dy = py - stickCY;
+    const len = Math.hypot(dx, dy);
+    if (len > STICK_R) { dx *= STICK_R / len; dy *= STICK_R / len; }
+    setKnob(dx, dy);
+    const mx = dx / STICK_R, my = -dy / STICK_R;   // stick up = forward
+    const m = Math.hypot(mx, my);
+    if (m < DEAD) { touchMoveX = touchMoveY = 0; }
+    else { touchMoveX = mx; touchMoveY = my; }
+  }
+  stick.addEventListener('pointerdown', e => {
+    stickId = e.pointerId;
+    stick.setPointerCapture(e.pointerId);
+    const r = stick.getBoundingClientRect();
+    stickCX = r.left + r.width / 2; stickCY = r.top + r.height / 2;
+    moveStick(e.clientX, e.clientY);
+  });
+  stick.addEventListener('pointermove', e => { if (e.pointerId === stickId) moveStick(e.clientX, e.clientY); });
+  const endStick = e => {
+    if (e.pointerId !== stickId) return;
+    stickId = null; touchMoveX = touchMoveY = 0; setKnob(0, 0);
+  };
+  stick.addEventListener('pointerup', endStick);
+  stick.addEventListener('pointercancel', endStick);
+
+  // drag-to-look on the canvas (touches on the UI never reach it)
+  const cvs = renderer.domElement;
+  let lookId = null, lookX = 0, lookY = 0;
+  cvs.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch' || lookId !== null) return;
+    lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY;
+    cvs.setPointerCapture(e.pointerId);
+  });
+  cvs.addEventListener('pointermove', e => {
+    if (e.pointerId !== lookId) return;
+    const dx = e.clientX - lookX, dy = e.clientY - lookY;
+    lookX = e.clientX; lookY = e.clientY;
+    camera.rotation.y -= dx * 0.0042;
+    camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x - dy * 0.0042, -1.45, 1.45);
+  });
+  const endLook = e => { if (e.pointerId === lookId) lookId = null; };
+  cvs.addEventListener('pointerup', endLook);
+  cvs.addEventListener('pointercancel', endLook);
+
+  // buttons: run (toggle), jump (hold), light (toggle)
+  const runBtn = document.getElementById('btnRun');
+  runBtn.addEventListener('click', () => {
+    touchSprint = !touchSprint;
+    runBtn.classList.toggle('on', touchSprint);
+  });
+  document.getElementById('btnJump').addEventListener('pointerdown', e => {
+    e.preventDefault(); touchJump = true;
+  });
+  const lightBtn = document.getElementById('btnLight');
+  lightBtn.addEventListener('click', () => {
+    flashOn = !flashOn;
+    lightBtn.classList.toggle('on', flashOn);
+  });
+  document.getElementById('btnDay').addEventListener('click', toggleLook);
+}
+
+overlay.addEventListener('click', () => {
+  if (!ready) return;
+  if (isTouch) overlay.classList.add('hidden');
+  else controls.lock();
+});
+controls.addEventListener('lock', () => overlay.classList.add('hidden'));
+controls.addEventListener('unlock', () => overlay.classList.remove('hidden'));
+
+// ---- collision helpers ----
+const ray = new THREE.Raycaster();
+ray.firstHitOnly = true;
+const _o = new THREE.Vector3(), _d = new THREE.Vector3();
+function groundAt(x, z, fromY, far) {
+  _o.set(x, fromY, z); _d.set(0,-1,0);
+  ray.set(_o,_d); ray.far = far;
+  const h = ray.intersectObject(colliderMesh, false);
+  return h.length ? h[0].point.y : null;
+}
+function wallDist(origin, dir, far) {
+  _o.copy(origin); _d.copy(dir);
+  ray.set(_o,_d); ray.far = far;
+  const h = ray.intersectObject(colliderMesh, false);
+  return h.length ? h[0].distance : far;
+}
+
+// snap spawn to ground once world is ready
+function placeSpawn() {
+  const g = groundAt(pos.x, pos.z, 80, 120);
+  pos.y = (g === null ? 2 : g) + 0.02;
+}
+
+// ---- main loop ----
+const clock = new THREE.Clock();
+const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
+const UP = new THREE.Vector3(0,1,0);
+
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!ready || !colliderMesh) { renderer.render(scene, camera); return; }
+  if (!placeSpawn._done) { placeSpawn(); placeSpawn._done = true; keysEl.style.display='block'; }
+
+  // wish direction in camera space
+  fwd.set(0,0,-1).applyQuaternion(camera.quaternion); fwd.y = 0; fwd.normalize();
+  right.set(1,0,0).applyQuaternion(camera.quaternion); right.y = 0; right.normalize();
+  move.set(0,0,0);
+  if (keys.KeyW) move.add(fwd);
+  if (keys.KeyS) move.sub(fwd);
+  if (keys.KeyD) move.add(right);
+  if (keys.KeyA) move.sub(right);
+  if (touchMoveX !== 0 || touchMoveY !== 0) {
+    move.addScaledVector(fwd, touchMoveY);
+    move.addScaledVector(right, touchMoveX);
+  }
+  const sprint = keys.ShiftLeft || keys.ShiftRight || touchSprint;
+  const speed = sprint ? 6.5 : 3.4;
+  if (move.lengthSq() > 0) { move.normalize().multiplyScalar(speed*dt); bobT += dt*(sprint?11:7); }
+
+  // ---- horizontal collision, per axis ----
+  const stepUp = 0.38;
+  for (const axis of ['x','z']) {
+    const delta = move[axis];
+    if (delta === 0) continue;
+    const dir = new THREE.Vector3(); dir[axis] = Math.sign(delta);
+    let allowed = Math.abs(delta);
+    for (const h of [0.35, 1.05]) {
+      const o = new THREE.Vector3(pos.x, pos.y + h, pos.z);
+      const d = wallDist(o, dir, allowed + RADIUS + 0.02);
+      const maxMove = Math.max(0, d - RADIUS - 0.005);
+      if (maxMove < allowed) allowed = maxMove;
+    }
+    // step-up assist: if fully blocked, check if ground ahead is climbable
+    if (allowed < Math.abs(delta) - 1e-6) {
+      const ax = pos.x + dir.x*(RADIUS+0.15), az = pos.z + dir.z*(RADIUS+0.15);
+      const g = groundAt(ax, az, pos.y + stepUp + 0.5, stepUp + 1.2);
+      if (g !== null && g <= pos.y + stepUp && g >= pos.y - 1.2) {
+        allowed = Math.abs(delta); // stairs/slopes: let ground logic handle height
+      }
+    }
+    pos[axis] += Math.sign(delta) * Math.min(Math.abs(delta), allowed);
+  }
+
+  // ---- vertical ----
+  const gShort = groundAt(pos.x, pos.z, pos.y + 0.55, 1.35);
+  if (gShort !== null && pos.y - gShort <= 0.65 && vy <= 0.01) {
+    pos.y = gShort; vy = 0; grounded = true;
+  } else {
+    grounded = false;
+    if ((keys.Space || touchJump) && pos.y - (gShort ?? pos.y) < 0.1) { vy = 4.6; touchJump = false; }
+    vy -= 14 * dt;
+    pos.y += vy * dt;
+    const gLand = groundAt(pos.x, pos.z, pos.y + 0.4, 3.0);
+    if (gLand !== null && pos.y <= gLand + 0.02 && vy <= 0) { pos.y = gLand; vy = 0; grounded = true; }
+  }
+  // world bounds safety + fell-out-of-world rescue
+  pos.x = THREE.MathUtils.clamp(pos.x, -140, 140);
+  pos.z = THREE.MathUtils.clamp(pos.z, -140, 140);
+  if (pos.y < -30) {
+    const g = groundAt(0.9, 7, 80, 120);
+    pos.set(0.9, (g === null ? 2 : g) + 0.02, 7); vy = 0; grounded = true;
+  }
+
+  // camera
+  const bob = grounded && move.lengthSq() > 0 ? Math.sin(bobT*2) * 0.028 : 0;
+  camera.position.set(pos.x, pos.y + EYE + bob, pos.z);
+
+  // flashlight: gentle flicker + beam visibility
+  if (flashOn) {
+    flashlight.intensity = FLASH_BASE * (0.9 + 0.08 * Math.sin(clock.elapsedTime * 47) * Math.sin(clock.elapsedTime * 31 + 1.7));
+  } else {
+    flashlight.intensity = 0;
+  }
+  beam.visible = flashOn;
+
+  renderer.render(scene, camera);
+}
+tick();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
