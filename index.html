@@ -116,7 +116,6 @@ const keysEl = document.getElementById('keys');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
-renderer.outputColorSpace = THREE.SRGBColorSpace; // required for textures to render correctly in Three.js r150+
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 2.7;
 renderer.shadowMap.enabled = false; // disable shadows for performance
@@ -195,7 +194,7 @@ loader.setMeshoptDecoder(MeshoptDecoder);
 let colliderMesh = null;
 let ready = false;
 
-loader.load('grafton.glb', (gltf) => {
+loader.load('grafton-web.glb', (gltf) => {
   msgEl.textContent = 'building world\u2026';
   scene.add(gltf.scene);
   gltf.scene.traverse(o => { if (o.isMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
