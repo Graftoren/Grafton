@@ -189,7 +189,10 @@ beam.visible = false;
 applyLook('day');
 
 // ---- load model ----
-const loader = new GLTFLoader();
+const manager = new THREE.LoadingManager();
+manager.onLoad = () => console.log('All resources loaded');
+manager.onError = (url) => console.error('Resource failed to load:', url);
+const loader = new GLTFLoader(manager);
 loader.setMeshoptDecoder(MeshoptDecoder);
 let colliderMesh = null;
 let ready = false;
@@ -197,6 +200,11 @@ let ready = false;
 loader.load('grafton-web.glb', (gltf) => {
   msgEl.textContent = 'building world\u2026';
   scene.add(gltf.scene);
+  console.log('GLB loaded:', gltf.scene.children.length, 'objects');
+}, undefined, (error) => {
+  console.error('GLB load error:', error);
+  msgEl.textContent = 'error loading model: ' + error.message;
+});
   gltf.scene.traverse(o => { if (o.isMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
 
   // ---- collision: only large architectural meshes (skip small props) ----
