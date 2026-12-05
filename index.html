@@ -61,7 +61,8 @@
 <script type="importmap">
 { "imports": {
     "three": "./vendor/three.module.js",
-    "three-mesh-bvh": "./vendor/three-mesh-bvh.module.js"
+    "three-mesh-bvh": "./vendor/three-mesh-bvh.module.js",
+    "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
 } }
 </script>
 </head>
@@ -102,8 +103,8 @@ window.addEventListener('unhandledrejection', e => {
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { PointerLockControls } from './vendor/controls/PointerLockControls.js';
-import { MeshoptDecoder } from './vendor/libs/meshopt_decoder.module.js';
 import { MeshBVH, acceleratedRaycast } from './vendor/three-mesh-bvh.module.js';
 import * as BufferGeometryUtils from './vendor/utils/BufferGeometryUtils.js';
 
@@ -193,7 +194,9 @@ const manager = new THREE.LoadingManager();
 manager.onLoad = () => console.log('All resources loaded');
 manager.onError = (url) => console.error('Resource failed to load:', url);
 const loader = new GLTFLoader(manager);
-loader.setMeshoptDecoder(MeshoptDecoder);
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('https://unpkg.com/three@0.170.0/examples/jsm/draco/');
+loader.setDRACOLoader(dracoLoader);
 let colliderMesh = null;
 let ready = false;
 
